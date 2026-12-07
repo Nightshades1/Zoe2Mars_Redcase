@@ -14,14 +14,13 @@ namespace Hooks
 			{
 				while (true)
 				{
-					std::this_thread::sleep_for(std::chrono::seconds(1));
 					HWND GameWindow = FindWindowW(L"ZONE_OF_THE_ENDERS_THE_2nd_RUNNER_MARS", nullptr);
 					if (GameWindow && IsWindowVisible(GameWindow))
 					{
+						std::this_thread::sleep_for(std::chrono::seconds(5));
 						PtrTypedefs::Hooks::DX11::Init_DX11_VtableHooks();
 						break;
 					}
-
 				}
 			});
 		DX11_HookThread.detach();
@@ -54,77 +53,91 @@ namespace Hooks
 namespace PtrTypedefs::Hooks::DX11
 {
 	using Microsoft::WRL::ComPtr;
-	ComPtr<ID3D11Device> pDevice = nullptr;
-	ComPtr<ID3D11DeviceContext> pDeviceContext = nullptr;
-	ComPtr<ID3D11RenderTargetView> pTempRTV = nullptr;
-	static const char* ConfigPath = "ModAssets\\imgui.ini";
-	HRESULT STDMETHODCALLTYPE Present_Hook(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags)
+	static const char*              ConfigPath = "ModAssets\\imgui.ini";
+	static ID3D11Device*                g_dev  = nullptr;
+	static ID3D11DeviceContext*	        g_ctx  = nullptr;
+	static ID3D11RenderTargetView*      g_rtv  = nullptr;
+	static HWND                         g_hwnd = nullptr;
+
+	static void CreateRTV(IDXGISwapChain* sc)
 	{
-		if (!ModPanel::Is_Initalized)
-		{
-			pSwapChain->GetDevice(__uuidof(ID3D11Device), (void**)pDevice.GetAddressOf());
-			pDevice->GetImmediateContext(pDeviceContext.GetAddressOf());
-			DXGI_SWAP_CHAIN_DESC swapChainDesc;
-			pSwapChain->GetDesc(&swapChainDesc);
-			IMGUI_CHECKVERSION();
-			ModPanel::pCtx = ImGui::CreateContext();
-			ModPanel::MainStyle = &ImGui::GetStyle();
-			ModPanel::pIO = &ImGui::GetIO();
-			ModPanel::pIO->IniFilename = ConfigPath;
-			ModPanel::pIO->MouseDrawCursor = true;
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 12.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 18.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 24.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 36.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 48.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 60.0f));
-			ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 72.0f));
-			ModPanel::LoadSettings();
-			ImGui_ImplWin32_Init(swapChainDesc.OutputWindow);
-			PtrTypedefs::Hooks::WinAPI::oWndProc = (WNDPROC)SetWindowLongPtr(swapChainDesc.OutputWindow, GWLP_WNDPROC, (LONG_PTR)Hooks::WinAPI::WndProc_Hook);
-			ImGui_ImplDX11_Init(pDevice.Get(), pDeviceContext.Get());
-			ModPanel::Is_Initalized = true;
+		ID3D11Texture2D* bb = nullptr;
+		if (SUCCEEDED(sc->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) {
+			g_dev->CreateRenderTargetView(bb, nullptr, &g_rtv);
+			bb->Release();
 		}
-		if (!ModPanel::Is_Hidden)
-		{
-			// CACHING LOGIC 
-			if (!pTempRTV)
-			{
-				ComPtr<ID3D11Texture2D> pBackBuffer = nullptr;
-				if (SUCCEEDED(pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (LPVOID*)pBackBuffer.GetAddressOf())))
-				{
-					pDevice->CreateRenderTargetView(pBackBuffer.Get(), NULL, pTempRTV.GetAddressOf());
+	}
+	static void ReleaseRTV() { if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; } }
+	HRESULT __stdcall Present_Hook(IDXGISwapChain* sc, UINT sync, UINT flags)
+	{
+		if (!ModPanel::Is_Initalized) {
+			if (SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&g_dev))) && g_dev) {
+				g_dev->GetImmediateContext(&g_ctx);
+
+				DXGI_SWAP_CHAIN_DESC desc{};
+				sc->GetDesc(&desc);
+				g_hwnd = desc.OutputWindow;
+
+				if (IsWindow(g_hwnd) && g_ctx) {
+					CreateRTV(sc);
+
+					IMGUI_CHECKVERSION();
+					ModPanel::pCtx = ImGui::CreateContext();
+					ModPanel::MainStyle = &ImGui::GetStyle();
+					ModPanel::pIO = &ImGui::GetIO();
+					ModPanel::pIO->IniFilename = ConfigPath;
+					ModPanel::pIO->MouseDrawCursor = true;
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 12.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 18.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 24.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 36.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 48.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 60.0f));
+					ModPanel::pFont.push_back(ModPanel::pIO->Fonts->AddFontFromFileTTF("ModAssets\\arial.ttf", 72.0f));
+					ModPanel::LoadSettings();
+					ImGui_ImplWin32_Init(g_hwnd);
+					ImGui_ImplDX11_Init(g_dev, g_ctx);
+
+					PtrTypedefs::Hooks::WinAPI::oWndProc = (WNDPROC)SetWindowLongPtr(g_hwnd, GWLP_WNDPROC, (LONG_PTR)Hooks::WinAPI::WndProc_Hook);
+					ModPanel::Is_Initalized = true;
 				}
 			}
-			if (pTempRTV)
-			{
-				pDeviceContext->OMSetRenderTargets(1, pTempRTV.GetAddressOf(), nullptr);
-				if (ModPanel::Is_FontResized)
-				{
-					ModPanel::pIO->FontDefault = ModPanel::pFont.at(ModPanel::Settings_FontSize);
-					ModPanel::Is_FontResized = false;
-				}
-				ImGui_ImplDX11_NewFrame();
-				ImGui_ImplWin32_NewFrame();
-				ImGui::NewFrame();
-				ModPanel::DrawMainWindow();
+		}
+
+		if (ModPanel::Is_Initalized && !ModPanel::Is_Hidden && g_rtv) {
+			ImGui_ImplDX11_NewFrame();
+			ImGui_ImplWin32_NewFrame();
+			ImGui::NewFrame();
+
+			ModPanel::DrawMainWindow();
 #ifdef _DEBUG
-				ImGui::ShowDemoWindow();
+			ImGui::ShowDemoWindow();
 #endif
-				ImGui::Render();
-				ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
+			ImGui::Render();
+			g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
+			if (ModPanel::Is_FontResized)
+			{
+				ModPanel::pIO->FontDefault = ModPanel::pFont.at(ModPanel::Settings_FontSize);
+				ModPanel::Is_FontResized = false;
 			}
+			ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 		}
-		return oPresent(pSwapChain, SyncInterval, Flags);
+		return oPresent(sc, sync, flags);
 	}
 
-	HRESULT STDMETHODCALLTYPE ResizeBuffers_Hook(IDXGISwapChain* pSwapChain, UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags)
+	HRESULT __stdcall ResizeBuffers_Hook(IDXGISwapChain* sc, UINT cnt, UINT w, UINT h, DXGI_FORMAT f, UINT fl)
 	{
-		if (pTempRTV)
-		{
-			pTempRTV.Reset();
+		if (ModPanel::Is_Initalized) {
+			ImGui_ImplDX11_InvalidateDeviceObjects();
+			ReleaseRTV();
 		}
-		return oResizeBuffers(pSwapChain, BufferCount, Width, Height, NewFormat, SwapChainFlags);
+		HRESULT hr = oResizeBuffers(sc, cnt, w, h, f, fl);
+		if (ModPanel::Is_Initalized && SUCCEEDED(hr)) {
+			ImGui_ImplDX11_CreateDeviceObjects();
+			CreateRTV(sc);
+		}
+		return hr;
 	}
 
 	bool Init_DX11_VtableHooks()
@@ -208,24 +221,27 @@ namespace PtrTypedefs::Hooks::Game
 		bool Override_Found = false;
 		for (int SoundPackIndex = 0; SoundPackIndex < NewSoundPacks[StageName].size(); SoundPackIndex++)
 		{
-			uint32_t New_Sector_Identifier = std::stoul(NewSoundPacks[StageName].at(SoundPackIndex).ID, nullptr, 16);
-			uint32_t Original_Sector_Identifier = std::stoul(OriginalStages[StageName].at(SoundPackIndex).ID, nullptr, 16);
-			if (New_Sector_Identifier == a2)
+			if (OriginalStages.count(StageName) > 0)
 			{
-				for (auto& Stage : OverrideSounds)
+				uint32_t New_Sector_Identifier = std::stoul(NewSoundPacks[StageName].at(SoundPackIndex).ID, nullptr, 16);
+				uint32_t Original_Sector_Identifier = std::stoul(OriginalStages[StageName].at(SoundPackIndex).ID, nullptr, 16);
+				if (New_Sector_Identifier == a2)
 				{
-					if (Stage.first == StageName) {
-						for (auto& SoundPack : Stage.second)
-						{
-							if (!SoundPack.Override_ID.empty() && SoundPack.SoundPack_Index == SoundPackIndex)
+					for (auto& Stage : OverrideSounds)
+					{
+						if (Stage.first == StageName) {
+							for (auto& SoundPack : Stage.second)
 							{
-								Override_Found = true;
-								a2 = std::stoul(SoundPack.Override_ID, nullptr, 16);
+								if (!SoundPack.Override_ID.empty() && SoundPack.SoundPack_Index == SoundPackIndex)
+								{
+									Override_Found = true;
+									a2 = std::stoul(SoundPack.Override_ID, nullptr, 16);
+								}
 							}
 						}
 					}
+					if (!Override_Found) { a2 = Original_Sector_Identifier; }
 				}
-				if (!Override_Found) { a2 = Original_Sector_Identifier; }
 			}
 		}
 		return SdxSoundPack_Lookup(a1, a2);
