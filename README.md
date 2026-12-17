@@ -4,7 +4,7 @@ Zoe2Mars_Redcase is an attempt to allow researcher to reverse engine the PS2 / P
 
 Many Assets names were recovered back from their hash due to leftover in the .bin files, especially the short stage name used by the development,Their meaning properly written in the mod panel :)</br></br>
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Nightshades1/Zoe2Mars_Redcase) or
-Head over the [Redcase Wiki](https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki/Setting-up-Zoe2-Mars).</br>
+Head over the [Redcase Wiki]([https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki/Setting-up-Zoe2-Mars](https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki/Preparing-ZOE2-(Mars-PC-Special-Edition-%E2%80%90-PS2))) for the install instruction/usage.</br>
 <img width="90%" height="90%" alt="image" src="https://github.com/user-attachments/assets/74d203c9-8c24-4d0c-a37b-05b409f49707" />
 </br>
 
