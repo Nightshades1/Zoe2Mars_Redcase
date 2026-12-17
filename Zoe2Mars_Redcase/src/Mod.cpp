@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "GameTypes/Jehuty/Jehuty.h"
-#include "AudioManager.h"
 #include "PtrTypedefs.h"
 namespace Mod
 {
@@ -24,36 +23,34 @@ namespace Mod
 		std::filesystem::file_size(".\\Zoe2Mars.exe") == 280924160 ? Is_Demo = false : Is_Demo = true;
 		RemapMemory();
 		ApplyPatches();
-		AudioManager::SetupTables("ModAssets");
 		std::thread([]() {
 			do
 			{
 				if (Is_Demo)
 				{
-					PtrTypedefs::GameOffsets::g_pSceneManager = *(std::uintptr_t**)(PtrTypedefs::GameOffsets::BaseAddress + 0x151E228);
+					PtrTypedefs::GameOffsets::g_GV_GlobalVariables = *(std::uintptr_t**)(PtrTypedefs::GameOffsets::BaseAddress + 0x151E228);
 				}
 				else {
-					PtrTypedefs::GameOffsets::g_pSceneManager = *(std::uintptr_t**)(PtrTypedefs::GameOffsets::BaseAddress + 0x15441D8);
+					PtrTypedefs::GameOffsets::g_GV_GlobalVariables = *(std::uintptr_t**)(PtrTypedefs::GameOffsets::BaseAddress + 0x15441D8);
 				}
-				if (PtrTypedefs::GameOffsets::g_pSceneManager)
+				if (PtrTypedefs::GameOffsets::g_GV_GlobalVariables)
 				{
-					std::cout << "[Scene Manager] constructed." << std::endl;
+					std::cout << "[GV_GlobalVariables] Initialized." << std::endl;
 					Mod::SetupGamePointers();
 				}
-			} while (!PtrTypedefs::GameOffsets::g_pSceneManager);
+			} while (!PtrTypedefs::GameOffsets::g_GV_GlobalVariables);
 			}).detach();
-		Disable_LCG_Decryption();
 		SetupPointers();
 		Hooks::SetupHooks();
 	}
 
 	void SetupGamePointers()
 	{
-		PtrTypedefs::GameOffsets::g_nStoryFlag = (int*)((char*)PtrTypedefs::GameOffsets::g_pSceneManager + 0x5C);
-		PtrTypedefs::GameOffsets::Jehuty::pSubWeapons = (GameTypes::Jehuty::SubWeapons*)((char*)PtrTypedefs::GameOffsets::g_pSceneManager + 0x61BC);
-		PtrTypedefs::GameOffsets::Jehuty::g_pCharacterFlags = (int*)((char*)PtrTypedefs::GameOffsets::g_pSceneManager + 0x6194);
-		PtrTypedefs::GameOffsets::Jehuty::g_CurrentExp = (int*)((char*)PtrTypedefs::GameOffsets::g_pSceneManager + 0x653C);
-		PtrTypedefs::GameOffsets::g_Difficulty = (int*)((char*)PtrTypedefs::GameOffsets::g_pSceneManager + 0x2C);
+		PtrTypedefs::GameOffsets::g_nStoryFlag = (int*)((char*)PtrTypedefs::GameOffsets::g_GV_GlobalVariables + 0x5C);
+		PtrTypedefs::GameOffsets::Jehuty::pSubWeapons = (GameTypes::Jehuty::SubWeapons*)((char*)PtrTypedefs::GameOffsets::g_GV_GlobalVariables + 0x61BC);
+		PtrTypedefs::GameOffsets::Jehuty::g_pCharacterFlags = (int*)((char*)PtrTypedefs::GameOffsets::g_GV_GlobalVariables + 0x6194);
+		PtrTypedefs::GameOffsets::Jehuty::g_CurrentExp = (int*)((char*)PtrTypedefs::GameOffsets::g_GV_GlobalVariables + 0x653C);
+		PtrTypedefs::GameOffsets::g_Difficulty = (int*)((char*)PtrTypedefs::GameOffsets::g_GV_GlobalVariables + 0x2C);
 		if (Is_Demo)
 		{
 			PtrTypedefs::GameOffsets::g_CurrentStage = (char*)(PtrTypedefs::GameOffsets::BaseAddress + 0x150F670);
@@ -76,6 +73,8 @@ namespace Mod
 			PtrTypedefs::WWISE::MemoryMgr::CreatePool = (PtrTypedefs::WWISE::MemoryMgr::CreatePool_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x91A1D0);
 			PtrTypedefs::WWISE::SoundEngine::PostEvent = (PtrTypedefs::WWISE::SoundEngine::PostEvent_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x86A6E0);
 			PtrTypedefs::WWISE::SoundEngine::RegisterGameObj = (PtrTypedefs::WWISE::SoundEngine::RegisterGameObj_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x86C9F0);
+			PtrTypedefs::GameFunction::Data_Register = (PtrTypedefs::GameFunction::Data_Register_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x1A80B0);
+			PtrTypedefs::GameFunction::Game_Alloc = (PtrTypedefs::GameFunction::Game_Alloc_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x1AD310);
 		}
 		else 
 		{
@@ -88,6 +87,10 @@ namespace Mod
 
 	// Disable all XOR Decryption stream to play
 	// The game with a fully decrypted STAGE.DAT
+	// -----------------------------------------
+	// 14/12/2026 -- Nightshades
+	// Kept for historical purpose but not needed anymore
+	// Since now the STAGE.DAT isn't needed anymore.
 	void Disable_LCG_Decryption()
 	{
 		if (Is_Demo)

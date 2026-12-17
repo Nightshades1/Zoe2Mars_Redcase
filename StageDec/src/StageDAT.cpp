@@ -1,10 +1,6 @@
 #include "pch.h"
 #include "StageDAT.h"
 #include "Utility.h"
-#include "AudioManager.h"
-#include <nlohmann/json.hpp>
-
-using json = nlohmann::json;
 namespace StageDAT
 {
 	// Fully decrypted STAGE.DAT and the development \"stage\" folder with all files.
@@ -54,9 +50,6 @@ namespace StageDAT
 
 	void DAT_ProcessSections()
 	{
-#if _DEBUG
-		AudioManager::JSON_Stages_Container JS_Stages_Container{};
-#endif
 		for (int StageIndex = 0; StageIndex < m_pStageDAT_Header->StageCount; StageIndex++)
 		{
 			std::string Stage_DirectoryPath(std::format(".\\stage\\{}", m_pStageDAT_Toc[StageIndex].name));
@@ -128,14 +121,8 @@ namespace StageDAT
 						
 						while (TagIndex++, pTagIterator++, pTagIterator->Identifier != DATACONFIG_SECTION_END)
 						{
-#if _DEBUG
-							AudioManager::JSON_SoundPack_Metadata SoundPack_Metadata{};
-							SoundPack_Metadata.ID = std::format("0x{:x}", RelativeOffset >> 11);
-							JS_Stages_Container.SoundPacks[StageName].push_back(SoundPack_Metadata);
-#endif
-
 							AudioStream_TAG* AudioStream  = (AudioStream_TAG*)pTagIterator;
-							DataCnf_Output << std::format("SoundPack{:d}_{:d}.sdx",StreamIndex,AudioStream->SoundPackType) << std::endl;
+							DataCnf_Output << std::format("SoundPack{:d}_{:d}.sdx 0x{:08x}",StreamIndex,AudioStream->SoundPackType, RelativeOffset >> 11) << std::endl;
 							Utility::LogMessage(std::format("{:<30} {:08X} {:08X} {:08X} RelativeOffset:{:08X} (Mars -> us{:08x}.bnk) Offset[{:d}]",
 								std::format("SoundPackType({:d})",AudioStream->SoundPackType),
 								AudioStream->SoundPackType,
@@ -187,13 +174,8 @@ namespace StageDAT
 			}
 			Utility::LogMessage("======END OF DATA.CNF======\n");
 		}
-		std::ofstream OutDat("STAGE.DAT", std::ios::binary);
-		OutDat.write((char*)m_StageDAT.data(), m_StageDAT.size());
-#if _DEBUG
-		std::ofstream OutJSON("DefaultOffsets.json", std::ios::binary);
-		json j = JS_Stages_Container;
-		OutJSON << j;
-#endif
+		//std::ofstream OutDat("STAGE.DAT", std::ios::binary);
+		//OutDat.write((char*)m_StageDAT.data(), m_StageDAT.size());
 	}
 
 	void DAT_DecryptBuffer(int* pData, int iterations)
@@ -218,6 +200,105 @@ namespace StageBuilder
 {
 	namespace fs = std::filesystem;
 	namespace {
+		// Only handle the soundpak files, for the PS2 Looseless loader.
+		std::vector<StageInfo> SetupPaths_LocalDataConfig_Looseless()
+		{
+			if (!fs::exists(".\\stage"))
+			{
+				std::cerr << "Error: \"stage\" folder doesn't exist" << std::endl;
+				ExitProcess(1);
+			}
+			std::vector<StageInfo> StageInfo_List;
+			for (auto& DirEntry : fs::recursive_directory_iterator(".\\stage"))
+			{
+				fs::path Path = DirEntry.path();
+				if (!DirEntry.is_regular_file()) continue;
+				if (Path.extension() != ".cnf") continue;
+				if (Path.filename() == "data.cnf")
+				{
+					StageInfo StageInfo{};
+					Section SectionInfo{};
+					std::ifstream DataCnf(Path);
+					fs::path StagePath = Path.parent_path();
+					fs::path SectionPath;
+					std::string StageName = StagePath.stem().string();
+					StageInfo.StageName = StageName;
+					std::string SectionName;
+					std::string Line;
+					int LineNum = 0;
+					int SectionIdx = -1;
+					bool Is_InSection = false;
+					while (std::getline(DataCnf, Line))
+					{
+						if (Line.empty()) continue;
+						if (Line[0] == '#') continue;
+						if (!Is_InSection)
+						{
+							if (Line.starts_with(".sound"))
+							{
+							SetSection:
+								Is_InSection = true;
+								SectionName = Line;
+								SectionPath = fs::path(StagePath).append(SectionName);
+								SectionInfo.SectionName = SectionName;
+								SectionInfo.SectionIdentifier = Map_Section_NameToID[SectionName];
+								StageInfo.SectionList.push_back(SectionInfo);
+								SectionIdx++;
+								if (!fs::exists(SectionPath)) {
+									std::cerr << std::format("Folder \"{}\" doesn't exist, line:{:d}", SectionPath.string(), LineNum) << std::endl;
+									ExitProcess(1);
+								}
+							}
+							continue;
+						}
+						std::string FileName = Line.substr(0, Line.find_first_of(" \t\r"));
+						fs::path    FilePath = fs::path(SectionPath).append(FileName);
+						std::string ExtName = FilePath.extension().stem().string().substr(1);
+						if (!fs::exists(FilePath))
+						{
+							std::cerr << std::format("Error: File \"{}\" doesn't exist, line:{:d}", Line, LineNum) << std::endl;
+							ExitProcess(1);
+						}
+						StageBuilder::File FileInfo;
+						FileName.starts_with("0x") ? FileInfo.FileName_Hash = std::stoul(FileName, nullptr, 16) : FileInfo.FileName_Hash = Utility::HashStr(FileName.c_str(), false);
+						if (ExtName == "sdx")
+						{
+							uint32_t SoundPackIndex;
+							uint32_t SoundPackType;
+							if (sscanf(FileName.c_str(), "SoundPack%d_%d.sdx", &SoundPackIndex, &SoundPackType))
+							{
+								FileInfo.SoundPackIndex = SoundPackIndex;
+								FileInfo.SoundPackType = SoundPackType;
+							}
+						}
+						else
+						{
+							continue;
+						}
+						FileInfo.Size = fs::directory_entry(FilePath).file_size();
+						FileInfo.Path = FilePath;
+						FileInfo.FileName = FileName;
+						FileInfo.ExtName = ExtName;
+						FileInfo.Extension_Hash = Utility::HashMap_ExtensionToHash[ExtName];
+						StageInfo.SectionList.at(SectionIdx).SectionSize += FileInfo.Size;
+						StageInfo.SectionList.at(SectionIdx).FilesCount += 1;
+						StageInfo.FilesCount += 1;
+						StageInfo.TotalSize += FileInfo.Size;
+						StageInfo.SectionList.at(SectionIdx).FileList.push_back(FileInfo);
+						LineNum++;
+					}
+					if (StageInfo.SectionList.size() > 0)
+					{
+						StageInfo_List.push_back(StageInfo);
+					}
+				}
+			}
+			std::sort(StageInfo_List.begin(), StageInfo_List.end(), [](const StageInfo& A, const StageInfo& B)
+				{
+					return A.StageName == "init" && B.StageName != "init";
+				});
+			return StageInfo_List;
+		}
 		std::vector<StageInfo> SetupPaths_LocalDataConfig()
 		{
 			if (!fs::exists(".\\stage"))
@@ -276,8 +357,8 @@ namespace StageBuilder
 						{
 							goto SetSection;
 						}
-						fs::path    FilePath = fs::path(SectionPath).append(Line);
-						std::string FileName = FilePath.filename().string();
+						std::string FileName = Line.substr(0, Line.find_first_of(" \t\r"));
+						fs::path    FilePath = fs::path(SectionPath).append(FileName);
 						std::string ExtName  = FilePath.extension().stem().string().substr(1);
 						if (!fs::exists(FilePath))
 						{
@@ -292,8 +373,8 @@ namespace StageBuilder
 							uint32_t SoundPackType;
 							if (sscanf(FileName.c_str(), "SoundPack%d_%d.sdx",&SoundPackIndex,&SoundPackType))
 							{
-								FileInfo.SoundPackIndex = SoundPackIndex;
-								FileInfo.SoundPackType    = SoundPackType;
+								FileInfo.SoundPackIndex         = SoundPackIndex;
+								FileInfo.SoundPackType          = SoundPackType;
 							}
 						}
 						FileInfo.Size                                       = fs::directory_entry(FilePath).file_size();
@@ -317,94 +398,11 @@ namespace StageBuilder
 			});
 			return StageInfo_List;
 		}
-		std::vector<StageInfo> SetupPathsFromDir()
-		{
-			if (!fs::exists(".\\stage"))
-			{
-				std::cerr << "Error: \"stage\" folder doesn't exist" << std::endl;
-				ExitProcess(1);
-			}
-			std::vector<StageInfo> StageInfo_List;
-			for (auto& StageDir : fs::directory_iterator(".\\stage"))
-			{
-				StageInfo StageInfo{};
-				if (StageDir.is_directory())
-				{
-					std::string StageName = StageDir.path().stem().string();
-					StageInfo.StageName   = StageName;
-					for (auto& SectionDir : fs::directory_iterator(StageDir))
-					{
-						std::string SectionName = SectionDir.path().stem().string();
-						if (SectionDir.is_directory() && Map_Section_NameToID.count(SectionName) > 0)
-						{
-							size_t FileOffset = 0; // The offset of the file inside the current section.
-							StageBuilder::Section SectionInfo;
-							SectionInfo.SectionName       = SectionName;
-							SectionInfo.SectionIdentifier = Map_Section_NameToID[SectionName];
-							for (auto& GameFile : fs::directory_iterator(SectionDir))
-							{
-								StageBuilder::File FileInfo;
-								std::string FileName = GameFile.path().filename().string();
-								std::string ExtName  = GameFile.path().extension().stem().string().substr(1);
-								if (GameFile.is_regular_file() && Utility::HashMap_ExtensionToHash.count(ExtName) > 0)
-								{
-									FileName.starts_with("0x") ? FileInfo.FileName_Hash = std::stoul(FileName,nullptr,16) : FileInfo.FileName_Hash = Utility::HashStr(FileName.c_str(), false);
-									if (ExtName == "sdx")
-									{
-										uint32_t SoundPackIndex;
-										uint32_t SoundPackType;
-										if (sscanf(FileName.c_str(), "SoundPack%d_%d.sdx", &SoundPackIndex, &SoundPackType))
-										{
-											FileInfo.SoundPackIndex = SoundPackIndex;
-											FileInfo.SoundPackType = SoundPackType;
-										}
-									}
-									FileInfo.Size              = GameFile.file_size();
-									FileInfo.Path              = GameFile;
-									FileInfo.FileName          = FileName;
-									FileInfo.ExtName           = ExtName;
-									FileInfo.Extension_Hash    = Utility::HashMap_ExtensionToHash[ExtName];
-									SectionInfo.SectionSize   += FileInfo.Size;
-									SectionInfo.FilesCount    += 1;
-									StageInfo.FilesCount      += 1;
-									StageInfo.TotalSize       += FileInfo.Size;
-									FileOffset                += FileInfo.Size;
-									SectionInfo.FileList.push_back(FileInfo);
-								}
-							}
-							// Sort all files extension
-							// NOTE: Required by the game as it initialize the files as soon as they are readt --Nightshades 24/05/2026
-							std::sort(SectionInfo.FileList.begin(), SectionInfo.FileList.end(),[](StageBuilder::File& A,StageBuilder::File& B)
-							{
-								int WeightA = GetFilesWeight(A.ExtName);
-								int WeightB = GetFilesWeight(B.ExtName);
-								if (WeightA != WeightB)
-								{
-									return WeightA < WeightB;
-								}
-								return A.Extension_Hash > B.Extension_Hash;
-							});
-							StageInfo.SectionList.push_back(SectionInfo);
-						}
-					}
-					StageInfo_List.push_back(StageInfo);
-					// Sort all sections by weights
-					std::sort(StageInfo_List.at(StageInfo_List.size()-1).SectionList.begin(), StageInfo_List.at(StageInfo_List.size()-1).SectionList.end(),[](StageBuilder::Section& A, StageBuilder::Section& B)
-						{
-							int WeightA = GetSectionWeight(A.SectionName);
-						    int WeightB = GetSectionWeight(B.SectionName);
-						    if (WeightA < WeightB) return true;
-						    return false;
-					    });
-				}
-			}
-			return StageInfo_List;
-		}
 	}
-	bool Build(bool Is_UsingDataCnf, bool ShouldEncryptHeader)
+	void Build_Full()
 	{
 		std::vector<StageBuilder::StageInfo> StageInfo;
-		Is_UsingDataCnf ? StageInfo = SetupPaths_LocalDataConfig() : StageInfo = SetupPathsFromDir();
+		StageInfo = SetupPaths_LocalDataConfig();
 		if (StageInfo.size() > 0)
 		{
 			constexpr uint64_t TwoGB           = 2ULL * 1024ULL * 1024ULL * 1024ULL;
@@ -417,9 +415,6 @@ namespace StageBuilder
 			
 			TableOfContent* Toc = reinterpret_cast<TableOfContent*>(WorkingPtr);
 			size_t  StageOffset = pHeader->TableOfContent_SectorSize * SECTOR_SIZE;
-
-			// Audio for MARS version
-			AudioManager::JSON_Stages_Container JS_Stages_Container;
 
 			for (int StageIndex = 0; StageIndex < StageInfo.size(); StageIndex++)
 			{
@@ -463,14 +458,6 @@ namespace StageBuilder
 						{
 							AudioStream_TAG Tag(GameFile.SoundPackType, 0, FileOffset);
 							memcpy(WorkingPtr, &Tag, sizeof(AudioStream_TAG));
-
-							// Audio for MARS version
-							size_t SoundPack_SectorOffset = (((std::uintptr_t)SectionData + FileOffset) - (std::uintptr_t)Cache) >> 11;
-							AudioManager::JSON_SoundPack_Metadata JSON_NewSoundPack{};
-							JSON_NewSoundPack.ID = std::format("0x{:x}",SoundPack_SectorOffset);
-							JS_Stages_Container.SoundPacks[StageName].push_back(JSON_NewSoundPack);
-							Utility::LogMessage(std::format("SoundPack{:d}.sdx (Type:{:d}) -> Sector ID (Mars):{:08x}",SoundPackIndex,GameFile.SoundPackType,SoundPack_SectorOffset));
-
 							WorkingPtr += sizeof(AudioStream_TAG);
 							SoundPackIndex++;
 						}
@@ -506,14 +493,6 @@ namespace StageBuilder
 				StageOffset += SectionOffset;
 			}
 
-			// For the full version due to Denuvo protected function.
-			if (ShouldEncryptHeader)
-			{
-				StageDAT::m_CryptoSeed = pHeader->Seed;
-				StageDAT::m_cryptoKey = StageDAT::m_CryptoSeed ^ 0xF0F0;
-				StageDAT::DAT_DecryptBuffer(reinterpret_cast<int*>(pHeader) + 1, 3);
-			}
-
 			size_t TotalSize = StageOffset;
 			HANDLE OutFile = CreateFileW(
 				L".\\STAGE.DAT",
@@ -527,14 +506,68 @@ namespace StageBuilder
 			WriteFile(OutFile, Cache, TotalSize, NULL, NULL);
 			CloseHandle(OutFile);
 			VirtualFree(Cache, NULL, MEM_RELEASE);
-
-			std::ofstream OutJSON(AudioManager::New_SoundPacks_FileName,std::ios::binary);
-			json j = JS_Stages_Container;
-			OutJSON << j;
-			return true;
 		}
 		std::cerr << "Error: Nothing to build" << std::endl;
-		return false;
+		ExitProcess(0);
+	}
+	// 15/12/2026 --Nightshades
+	// 
+	// Only for the PS2, Require the PCSX2 Patch to directly load files from the <stage> folder.
+	// The PS2 IOP and KCEJ Audio driver force streaming the soundpaks from the STAGE.DAT.
+	// 
+	// We only need 1 sector for the header since the PCSX2 Patch skip the header/stagelist
+	// All the rest of the sectors (aligned) will be the direct data of each stage's soundpaks,
+	// Finally we create a "sound_ps2.cnf" with the sector offset info for the game loader hook.
+	void Build_Looseless()
+	{
+		if (!fs::exists(".\\stage"))
+		{
+			std::cerr << "Error: \"stage\" folder doesn't exist" << std::endl;
+			ExitProcess(1);
+		}
+		std::vector<StageBuilder::StageInfo> StageInfo;
+		StageInfo = SetupPaths_LocalDataConfig_Looseless();
+		if (StageInfo.size() > 0)
+		{
+			constexpr uint64_t OneGB           = 1ULL << 30;
+			uint8_t* pCache                    = static_cast<uint8_t*>(VirtualAlloc(nullptr, OneGB, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+			uint8_t* pWorkingPtr               = static_cast<uint8_t*>(pCache);
+			Header* pHeader                    = reinterpret_cast<Header*>(pWorkingPtr);
+			pHeader->TableOfContent_SectorSize = 1;
+			pWorkingPtr += SECTOR_SIZE;
+			for (int StageIndex = 0; StageIndex < StageInfo.size(); StageIndex++)
+			{
+				std::ofstream sound_ps2_cnf(std::format(".\\stage\\{}\\sound_ps2.cnf", StageInfo[StageIndex].StageName));
+				Section  SectionInfo = StageInfo[StageIndex].SectionList[0];
+				for (auto& GameFile : SectionInfo.FileList)
+				{
+					sound_ps2_cnf << std::format("{} 0x{:08x}", GameFile.FileName, (pWorkingPtr - pCache) >> 11) << std::endl;
+					HANDLE hFile = CreateFileW(
+						GameFile.Path.c_str(),
+						GENERIC_READ,
+						FILE_SHARE_READ,
+						NULL,OPEN_EXISTING,
+						FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
+						NULL
+					);
+					ReadFile(hFile, pWorkingPtr, static_cast<uint32_t>(GameFile.Size), NULL, NULL);
+					pWorkingPtr += SECTOR_ALIGN(GameFile.Size);
+				}
+				sound_ps2_cnf.close();
+			}
+			HANDLE OutFile = CreateFileW(
+				L".\\STAGE.DAT",
+				GENERIC_WRITE,
+				0,
+				NULL,
+				CREATE_ALWAYS,
+				FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
+				NULL
+			);
+			WriteFile(OutFile,pCache,static_cast<uint32_t>(pWorkingPtr-pCache), NULL, NULL);
+			CloseHandle(OutFile);
+			VirtualFree(pCache, NULL, MEM_RELEASE);
+		}
 	}
 }
 
@@ -545,31 +578,4 @@ int GetSectionWeight(std::string& SectionName)
 	if (SectionName == ".cache")    return 2;
 	if (SectionName == ".resident") return 3;
 	if (SectionName == ".sound")    return 4;
-}
-
-int GetFilesWeight(std::string& ExtName)
-{
-	if (ExtName == "fnt") return 0;
-	if (ExtName == "var") return 1;
-	if (ExtName == "cnf") return 2; // data.cnf requires investigation.
-	if (ExtName == "trz") return 3;
-	if (ExtName == "tex") return 4;
-	if (ExtName == "rpd") return 5;
-	if (ExtName == "row") return 6;
-	if (ExtName == "ric") return 7;
-	if (ExtName == "o2d") return 8;
-	if (ExtName == "mtz") return 9;
-	if (ExtName == "mfl") return 10;
-	if (ExtName == "mdz") return 11;
-	if (ExtName == "lit") return 12;
-	if (ExtName == "hzt") return 13;
-	if (ExtName == "hz2") return 14;
-	if (ExtName == "flw") return 15;
-	if (ExtName == "ene") return 16;
-	if (ExtName == "eft") return 17;
-	if (ExtName == "cvz") return 18;
-	if (ExtName == "mtl") return 19;
-	if (ExtName == "mts") return 20;
-	if (ExtName == "scx") return 21;
-	return 22;
 }

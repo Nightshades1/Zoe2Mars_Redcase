@@ -1,7 +1,6 @@
 set(ZOE2_MARS_REDCASE_MOD_ASSETS 
 "ModAssets/arial.ttf" 
 "ModAssets/Settings.ini"
-"ModAssets/DefaultOffsets.json"
 "ModAssets/Sounds.json"
 )
 set(ZOE2_MARS_REDCASE_INCLUDE 
@@ -9,7 +8,9 @@ set(ZOE2_MARS_REDCASE_INCLUDE
 "include/GameTypes/Jehuty/Jehuty.h"
 "include/ModPanel.h"
 "include/PtrTypedefs.h" 
-"include/SoundTest.h")
+"include/SoundTest.h"
+"include/AI_Generated/zoe2_loose_stages.h"
+)
 set(ZOE2_MARS_REDCASE_SRC
 "src/pch.cpp"
 "src/dllmain.cpp"
@@ -18,7 +19,6 @@ set(ZOE2_MARS_REDCASE_SRC
 "src/Mod.cpp"
 "src/ModPanel.cpp" 
 )
-set(ZOE2_MARS_REDCASE_SHARED "${CMAKE_SOURCE_DIR}/Shared/AudioManager/AudioManager.cpp" "${CMAKE_SOURCE_DIR}/Shared/AudioManager/AudioManager.h")
 
 # AudioKinetic
 file(GLOB_RECURSE WWISE_SDK "${CMAKE_SOURCE_DIR}/third-party/Wwise_2017.2.10.6745/SDK/include/*.h")
@@ -26,7 +26,6 @@ file(GLOB_RECURSE WWISE_SDK "${CMAKE_SOURCE_DIR}/third-party/Wwise_2017.2.10.674
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}        FILES  ${ZOE2_MARS_REDCASE_MOD_ASSETS})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}        FILES  ${ZOE2_MARS_REDCASE_INCLUDE})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}        FILES  ${ZOE2_MARS_REDCASE_SRC})
-source_group(TREE ${CMAKE_SOURCE_DIR}                FILES  ${ZOE2_MARS_REDCASE_SHARED})
 source_group(TREE ${CMAKE_SOURCE_DIR}                FILES  ${WWISE_SDK})
 
 find_path(DETOURS_INCLUDE_DIRS "detours/detours.h")
@@ -42,7 +41,6 @@ add_library(Zoe2Mars_Redcase64 SHARED
 ${ZOE2_MARS_REDCASE_MOD_ASSETS}
 ${ZOE2_MARS_REDCASE_INCLUDE}
 ${ZOE2_MARS_REDCASE_SRC}
-${ZOE2_MARS_REDCASE_SHARED}
 ${WWISE_SDK}
 )
 
@@ -75,3 +73,4 @@ install(FILES "${CMAKE_SOURCE_DIR}/Assets/mod_zoe1.bnk" DESTINATION "./sound/Win
 
 # The mod assets
 install(FILES ${ZOE2_MARS_REDCASE_MOD_ASSETS} DESTINATION "ModAssets")
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/ModAssets/ZOE2" DESTINATION "./")

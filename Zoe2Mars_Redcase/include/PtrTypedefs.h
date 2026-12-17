@@ -7,7 +7,7 @@ namespace PtrTypedefs
 	{
 #include "GameTypes/Jehuty/Jehuty.h"
 		inline std::uintptr_t BaseAddress = 0;
-		inline std::uintptr_t* g_pSceneManager = nullptr;
+		inline std::uintptr_t* g_GV_GlobalVariables = nullptr;
 		inline char* g_CurrentStage = nullptr;
 		inline char* g_MainResident_ResourceName = nullptr;
 		inline int* g_nLoadRequest = nullptr;
@@ -19,6 +19,14 @@ namespace PtrTypedefs
 			inline int* g_CurrentExp = nullptr;
 			inline GameTypes::Jehuty::SubWeapons* pSubWeapons = nullptr;
 		}
+	}
+	namespace GameFunction
+	{
+		typedef void (*Data_Register_t)(uint32_t nameHash, uint8_t mode, void* data, uint32_t flags, int32_t size);
+		inline Data_Register_t Data_Register = nullptr;
+
+		typedef void* (*Game_Alloc_t)(uint32_t size, uint8_t pool, uint8_t align);
+		inline Game_Alloc_t Game_Alloc = nullptr;
 	}
 	namespace Hooks::DX11
 	{
@@ -39,10 +47,6 @@ namespace PtrTypedefs
 		typedef int64_t(*Cygames_DecompressFiles_t)(int64_t a1, void* a2, size_t a3);
 		int64_t Cygames_DecompressFiles_Hook(int64_t a1, void* a2, size_t a3);
 		inline Cygames_DecompressFiles_t oCygames_DecompressFiles = nullptr;
-
-		typedef void (*SdxSoundPack_Lookup_t)(__int64 a1, int a2);
-		void SdxSoundPack_Lookup_Hook(__int64 a1, int a2);
-		inline SdxSoundPack_Lookup_t SdxSoundPack_Lookup = nullptr;
 	}
 	namespace Hooks::WinAPI
 	{

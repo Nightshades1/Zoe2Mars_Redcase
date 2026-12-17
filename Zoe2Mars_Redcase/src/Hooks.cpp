@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "ModPanel.h"
-#include "AudioManager.h"
 #include "PtrTypedefs.h"
+#include "AI_Generated/zoe2_loose_stages.h"
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 namespace Hooks
 {
@@ -17,7 +17,6 @@ namespace Hooks
 					HWND GameWindow = FindWindowW(L"ZONE_OF_THE_ENDERS_THE_2nd_RUNNER_MARS", nullptr);
 					if (GameWindow && IsWindowVisible(GameWindow))
 					{
-						std::this_thread::sleep_for(std::chrono::seconds(5));
 						PtrTypedefs::Hooks::DX11::Init_DX11_VtableHooks();
 						break;
 					}
@@ -30,24 +29,22 @@ namespace Hooks
 		if (Mod::Is_Demo)
 		{
 			PtrTypedefs::Hooks::Game::oCygames_DecompressFiles = (PtrTypedefs::Hooks::Game::Cygames_DecompressFiles_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x853A0);
-			PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup = (PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x12A330);
 			// Wwise Bank Loading at game startup, load all banks after the game finished to load the startup one.
 			PtrTypedefs::Hooks::WWISE::oGameStartup_WWISE_INIT = (PtrTypedefs::Hooks::WWISE::GameStartup_WWISE_INIT_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x128CF0);
 		}
 		else
 		{
 			PtrTypedefs::Hooks::Game::oCygames_DecompressFiles = (PtrTypedefs::Hooks::Game::Cygames_DecompressFiles_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x418E9C0);
-			PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup = (PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x4CAAC30);
 			PtrTypedefs::Hooks::WWISE::oGameStartup_WWISE_INIT = (PtrTypedefs::Hooks::WWISE::GameStartup_WWISE_INIT_t)(PtrTypedefs::GameOffsets::BaseAddress + 0x4CA1D00);
 		}
 		PtrTypedefs::Hooks::WinAPI::oCreateFileA = CreateFileA;
 		DetourTransactionBegin();
 		DetourAttach(&(PVOID&)PtrTypedefs::Hooks::WinAPI::oCreateFileA, PtrTypedefs::Hooks::WinAPI::CreateFileA_Hook);
 		DetourAttach(&(PVOID&)PtrTypedefs::Hooks::Game::oCygames_DecompressFiles, PtrTypedefs::Hooks::Game::Cygames_DecompressFiles_Hook);
-		DetourAttach(&(PVOID&)PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup, PtrTypedefs::Hooks::Game::SdxSoundPack_Lookup_Hook);
 		DetourAttach(&(PVOID&)PtrTypedefs::Hooks::WWISE::oGameStartup_WWISE_INIT, PtrTypedefs::Hooks::WWISE::GameStartup_WWISE_INIT_Hook);
 		DetourAttach(&(PVOID&)PtrTypedefs::Hooks::WWISE::oPostEvent, PtrTypedefs::Hooks::WWISE::PostEvent_Hook);
 		DetourTransactionCommit();
+		zoe2::InstallLooseStageHooks();
 	}
 }
 namespace PtrTypedefs::Hooks::DX11
@@ -211,40 +208,6 @@ namespace PtrTypedefs::Hooks::Game
 			return result;
 		}
 		return oCygames_DecompressFiles(a1, a2, a3);
-	}
-	void SdxSoundPack_Lookup_Hook(__int64 a1, int a2)
-	{
-		std::string StageName = reinterpret_cast<const char*>(GameOffsets::g_CurrentStage);
-		auto& OriginalStages = AudioManager::JSON_OriginalSoundPacks.SoundPacks;
-		auto& NewSoundPacks = AudioManager::JSON_NewSoundPacks.SoundPacks;
-		auto& OverrideSounds = AudioManager::JSON_Overrides_Sounds.SoundPacks;
-		bool Override_Found = false;
-		for (int SoundPackIndex = 0; SoundPackIndex < NewSoundPacks[StageName].size(); SoundPackIndex++)
-		{
-			if (OriginalStages.count(StageName) > 0)
-			{
-				uint32_t New_Sector_Identifier = std::stoul(NewSoundPacks[StageName].at(SoundPackIndex).ID, nullptr, 16);
-				uint32_t Original_Sector_Identifier = std::stoul(OriginalStages[StageName].at(SoundPackIndex).ID, nullptr, 16);
-				if (New_Sector_Identifier == a2)
-				{
-					for (auto& Stage : OverrideSounds)
-					{
-						if (Stage.first == StageName) {
-							for (auto& SoundPack : Stage.second)
-							{
-								if (!SoundPack.Override_ID.empty() && SoundPack.SoundPack_Index == SoundPackIndex)
-								{
-									Override_Found = true;
-									a2 = std::stoul(SoundPack.Override_ID, nullptr, 16);
-								}
-							}
-						}
-					}
-					if (!Override_Found) { a2 = Original_Sector_Identifier; }
-				}
-			}
-		}
-		return SdxSoundPack_Lookup(a1, a2);
 	}
 }
 namespace PtrTypedefs::Hooks::WinAPI

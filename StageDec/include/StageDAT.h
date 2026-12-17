@@ -109,12 +109,12 @@ namespace StageBuilder
 	};
 	namespace {
 		inline std::vector<fs::path> PathList;
+		std::vector<StageInfo> SetupPaths_LocalDataConfig_Looseless();
 		std::vector<StageInfo> SetupPaths_LocalDataConfig();
-		std::vector<StageInfo> SetupPathsFromDir();
 	}
 	inline std::vector<std::filesystem::path> Paths;
-	bool Build(bool Is_Auto, bool ShouldEncryptHeader);
+	void Build_Full();
+	void Build_Looseless();
 }
 
 int GetSectionWeight(std::string& SectionName);
-int GetFilesWeight(std::string& ExtName);
