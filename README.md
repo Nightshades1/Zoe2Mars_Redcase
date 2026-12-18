@@ -3,7 +3,7 @@
 Zoe2Mars_Redcase is a R&D project and a future modding framework for Zone of the Enders: The 2nd Runner - SpecialEdition (PS2) and Zone of the Enders: The 2nd Runner M∀RS (PC)
 ---
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Nightshades1/Zoe2Mars_Redcase) or
-Head over the [Redcase Wiki]([https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki/Setting-up-Zoe2-Mars](https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki/Preparing-ZOE2-(Mars-PC-Special-Edition-%E2%80%90-PS2))) for the install instruction/usage.</br>
+Check the official [Wiki](https://github.com/Nightshades1/Zoe2Mars_Redcase/wiki) for the install instruction/use.</br>
 <img width="90%" height="90%" alt="image" src="https://github.com/user-attachments/assets/74d203c9-8c24-4d0c-a37b-05b409f49707" />
 </br>
 
