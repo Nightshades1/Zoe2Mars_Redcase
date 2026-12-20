@@ -15,11 +15,15 @@ namespace Hooks
 				while (true)
 				{
 					HWND GameWindow = FindWindowW(L"ZONE_OF_THE_ENDERS_THE_2nd_RUNNER_MARS", nullptr);
-					if (GameWindow && IsWindowVisible(GameWindow))
+					if (GameWindow && IsWindowVisible(GameWindow) && GetModuleHandleW(L"d3d11.dll") && GetModuleHandleW(L"dxgi.dll"))
 					{
+						// 20/12/2026 --Nightshades
+						// Due to steam overlay that may apply hooks before my own.
+						std::this_thread::sleep_for(std::chrono::seconds(1));
 						PtrTypedefs::Hooks::DX11::Init_DX11_VtableHooks();
 						break;
 					}
+					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				}
 			});
 		DX11_HookThread.detach();
