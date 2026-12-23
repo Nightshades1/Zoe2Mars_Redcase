@@ -27,7 +27,7 @@ Check the [![Static Badge](https://img.shields.io/badge/Official-Wiki-blue)](htt
 ---
 ### Roadmap (2027)
 - [ ] StageDec removal in favor of a full QT Software.
-- [ ] Development of a Script Editor with C Style syntax.
+- [ ] Development of a Script Editor.
 - [ ] (PC) Implement a small patch to restore the `DebugPrint` feature for the game, as to restore the ability to output text through the scripting engine granting overview about what's happening in the game, kinda a way to debug our scripts.
 - [ ] Document each `"chara"` functions `Parameters/OptionArgs` and `GV_<vars> shared across all stages` for the Script Editor.
 </br>
